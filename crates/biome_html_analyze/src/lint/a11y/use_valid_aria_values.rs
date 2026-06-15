@@ -6,9 +6,9 @@ use biome_analyze::{
 use biome_aria_metadata::{AriaAttribute, AriaValueType};
 use biome_console::markup;
 use biome_diagnostics::Severity;
-use biome_html_syntax::{AnyHtmlAttribute, HtmlAttribute};
+use biome_html_syntax::{AnyHtmlAttribute, AnyHtmlAttributeInitializer, HtmlAttribute};
 use biome_languages::HtmlFileSource;
-use biome_rowan::{AstNode, TokenText};
+use biome_rowan::{AstNode, Text, TokenText};
 use biome_rule_options::use_valid_aria_values::UseValidAriaValuesOptions;
 use biome_string_case::StrLikeExtension;
 
@@ -19,7 +19,8 @@ declare_lint_rule! {
     /// In `.html` files, attribute names are matched case-insensitively.
     ///
     /// In component-based frameworks (Vue, Svelte, Astro), dynamic bindings
-    /// (e.g., `:aria-checked="expr"`) are skipped because the value is a runtime expression.
+    /// (e.g., `:aria-checked="expr"` or `aria-current={expr}`) are skipped because
+    /// the value is a runtime expression.
     /// :::
     ///
     /// ## Examples
@@ -92,12 +93,8 @@ impl Rule for UseValidAriaValues {
         if let Ok(aria_property) = AriaAttribute::from_str(&name_ref) {
             // For valueless attributes like <div aria-hidden>, treat as "true"
             // per HTML spec (boolean attribute presence = true).
-            let value_text = html_attr.value();
-            let value_str = match &value_text {
-                Some(v) => v.text(),
-                None => "true",
-            };
-            if !aria_property.value_type().contains(value_str) {
+            let value_text = static_attribute_value(html_attr)?;
+            if !aria_property.value_type().contains(value_text.text()) {
                 return Some(UseValidAriaValuesState {
                     attribute_name: name,
                     property_type: aria_property.value_type(),
@@ -173,4 +170,18 @@ impl Rule for UseValidAriaValues {
 
 fn extract_html_attribute_name(attr: &HtmlAttribute) -> Option<TokenText> {
     Some(attr.name().ok()?.value_token().ok()?.token_text_trimmed())
+}
+
+fn static_attribute_value(attr: &HtmlAttribute) -> Option<Text> {
+    let Some(initializer) = attr.initializer() else {
+        return Some(Text::from("true"));
+    };
+
+    let value = initializer.value().ok()?;
+    match &value {
+        AnyHtmlAttributeInitializer::HtmlString(_)
+        | AnyHtmlAttributeInitializer::SvelteTemplateAttributeValue(_) => value.string_value(),
+        AnyHtmlAttributeInitializer::HtmlAttributeSingleTextExpression(_)
+        | AnyHtmlAttributeInitializer::VueVForValue(_) => None,
+    }
 }

@@ -7,3 +7,6 @@
 
 <!-- valid tristate -->
 <span aria-checked="mixed">some text</span>
+
+<!-- dynamic Astro expression values -->
+<a href="/" aria-current={Astro.url.pathname === "/" ? "page" : undefined}>Home</a>
