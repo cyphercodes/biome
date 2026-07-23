@@ -2815,7 +2815,10 @@ fn function_return_type(
     };
 
     if is_async {
-        return_ty = TypeData::promise_of(scope_id, resolver.reference_to_owned_data(return_ty));
+        let awaited_ty = TypeData::from(TypeofExpression::Await(TypeofAwaitExpression {
+            argument: resolver.reference_to_owned_data(return_ty),
+        }));
+        return_ty = TypeData::promise_of(scope_id, resolver.reference_to_owned_data(awaited_ty));
     }
 
     ReturnType::Type(resolver.reference_to_owned_data(return_ty))
